@@ -1,5 +1,9 @@
 ## CDT LSP Change Log
 
+### v3.9.0 (Mar 2027)
+
+Fixed issues: <https://github.com/eclipse-cdt/cdt-lsp/milestone/13?closed=1>
+
 ### v3.8.0 (Dec 2026)
 
 Fixed issues: <https://github.com/eclipse-cdt/cdt-lsp/milestone/12?closed=1>
