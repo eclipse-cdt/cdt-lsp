@@ -13,12 +13,17 @@ package org.eclipse.cdt.lsp.internal.editor;
 
 import java.text.BreakIterator;
 import java.text.CharacterIterator;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.cdt.internal.ui.text.CWordIterator;
 import org.eclipse.cdt.internal.ui.text.DocumentCharacterIterator;
 import org.eclipse.cdt.lsp.editor.EditorConfiguration;
 import org.eclipse.cdt.lsp.editor.EditorOptions;
 import org.eclipse.cdt.lsp.internal.switchtolsp.ISwitchBackToTraditional;
+import org.eclipse.core.commands.ExecutionEvent;
+import org.eclipse.core.commands.ExecutionException;
+import org.eclipse.core.commands.IExecutionListener;
+import org.eclipse.core.commands.NotHandledException;
 import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.runtime.SafeRunner;
 import org.eclipse.jface.action.IAction;
@@ -32,6 +37,7 @@ import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.commands.ICommandService;
 import org.eclipse.ui.internal.genericeditor.ExtensionBasedTextEditor;
 import org.eclipse.ui.texteditor.ITextEditorActionDefinitionIds;
 import org.eclipse.ui.texteditor.IUpdate;
@@ -39,6 +45,13 @@ import org.eclipse.ui.texteditor.TextNavigationAction;
 
 @SuppressWarnings("restriction")
 public class CLspEditor extends ExtensionBasedTextEditor {
+	private static final String CONTEXT_ID = "org.eclipse.cdt.lsp.cEditorContext"; //$NON-NLS-1$
+	private static final String OPEN_HYPERLINK_COMMAND_ID = "org.eclipse.ui.edit.text.open.hyperlink"; //$NON-NLS-1$
+	private static final String CDT_OPEN_DECLARATION_COMMAND_ID = "org.eclipse.cdt.ui.edit.text.c.opendecl"; //$NON-NLS-1$
+
+	private ICommandService commandService;
+	private IExecutionListener openDeclarationListener;
+	private AtomicBoolean isHyperlinkActive = new AtomicBoolean(false);
 
 	/**
 	 * Text navigation action to navigate to the next sub-word.
@@ -423,7 +436,78 @@ public class CLspEditor extends ExtensionBasedTextEditor {
 		}
 	}
 
-	private static final String CONTEXT_ID = "org.eclipse.cdt.lsp.cEditorContext"; //$NON-NLS-1$
+	/**
+	 * Returns the current state of the hyperlink activation flag and sets it to the given value.
+	 * The hyperlink activation flag is set to {@code true} when the "Open Declaration" command is executed in this editor.
+	 *
+	 * @param newValue the new value to set for the hyperlink activation flag
+	 * @return the previous value of the hyperlink activation flag
+	 */
+	public boolean isHyperlinkActive(boolean newValue) {
+		return isHyperlinkActive.getAndSet(newValue);
+	}
+
+	@Override
+	public void createPartControl(Composite parent) {
+		super.createPartControl(parent);
+		installOpenDeclarationListener();
+	}
+
+	@Override
+	public void dispose() {
+		removeOpenDeclarationListener();
+		super.dispose();
+	}
+
+	private void installOpenDeclarationListener() {
+		removeOpenDeclarationListener();
+
+		commandService = getSite().getService(ICommandService.class);
+		if (commandService == null) {
+			return;
+		}
+
+		openDeclarationListener = new IExecutionListener() {
+			@Override
+			public void preExecute(String commandId, ExecutionEvent event) {
+				if (isOpenDeclarationCommand(commandId) && isThisEditorActive()) {
+					isHyperlinkActive.set(true);
+				}
+			}
+
+			@Override
+			public void postExecuteSuccess(String commandId, Object returnValue) {
+				// no-op
+			}
+
+			@Override
+			public void postExecuteFailure(String commandId, ExecutionException exception) {
+				// no-op
+			}
+
+			@Override
+			public void notHandled(String commandId, NotHandledException exception) {
+				// no-op
+			}
+		};
+		commandService.addExecutionListener(openDeclarationListener);
+	}
+
+	private void removeOpenDeclarationListener() {
+		if (commandService != null && openDeclarationListener != null) {
+			commandService.removeExecutionListener(openDeclarationListener);
+		}
+		openDeclarationListener = null;
+		commandService = null;
+	}
+
+	private boolean isThisEditorActive() {
+		return getSite() != null && getSite().getPage() != null && getSite().getPage().getActiveEditor() == this;
+	}
+
+	private static boolean isOpenDeclarationCommand(String commandId) {
+		return OPEN_HYPERLINK_COMMAND_ID.equals(commandId) || CDT_OPEN_DECLARATION_COMMAND_ID.equals(commandId);
+	}
 
 	@Override
 	protected void createNavigationActions() {
