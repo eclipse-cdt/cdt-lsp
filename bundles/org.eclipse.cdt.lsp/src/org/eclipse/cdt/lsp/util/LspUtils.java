@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.eclipse.cdt.lsp.editor.EditorConfiguration;
 import org.eclipse.cdt.lsp.plugin.LspPlugin;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
@@ -30,6 +31,7 @@ import org.eclipse.core.runtime.content.IContentType;
 import org.eclipse.lsp4e.LanguageServerWrapper;
 import org.eclipse.lsp4e.LanguageServiceAccessor;
 import org.eclipse.ui.IEditorInput;
+import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IEditorReference;
 import org.eclipse.ui.IFileEditorInput;
 import org.eclipse.ui.IURIEditorInput;
@@ -50,6 +52,11 @@ public class LspUtils {
 		return (id.startsWith("org.eclipse.cdt.core.c") && (id.endsWith("Source") || id.endsWith("Header"))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
 	}
 
+	/**
+	 * Checks if the given URI is opened in a LSP based editor or the LSP based editor shall be used for the given URI.
+	 * @param uri
+	 * @return {@code true} if the given URI is opened in a LSP based editor or the LSP based editor shall be used for the given URI, {@code false} otherwise
+	 */
 	public static boolean isFileOpenedInLspEditor(URI uri) {
 		if (uri == null) {
 			return false;
@@ -58,7 +65,7 @@ public class LspUtils {
 		if (!editors.isEmpty()) {
 			for (IEditorReference editor : editors) {
 				IEditorInput editorInput = null;
-				URI editorUnputURI = null;
+				URI editorInputURI = null;
 				try {
 					editorInput = editor.getEditorInput();
 				} catch (PartInitException e) {
@@ -67,21 +74,24 @@ public class LspUtils {
 				}
 
 				if (editorInput instanceof IURIEditorInput) {
-					editorUnputURI = ((IURIEditorInput) editorInput).getURI();
+					editorInputURI = ((IURIEditorInput) editorInput).getURI();
 				} else if (editorInput instanceof FileEditorInput) {
-					editorUnputURI = ((FileEditorInput) editorInput).getFile().getLocationURI();
+					editorInputURI = ((FileEditorInput) editorInput).getFile().getLocationURI();
 				}
 
-				if (uri.equals(editorUnputURI)) {
+				if (uri.equals(editorInputURI)) {
 					// should return false when an external header file with same URI is opened in a LSP editor
 					// and non LSP editor and tab switching from a non LSP editor to the tab with the file in the non LSP editor:
 					return LspPlugin.LSP_C_EDITOR_ID.equals(editor.getId()) && isLspEditorActive();
 				}
 			}
-			// the file has not been opened yet -> goto definition/declaration case
-			return isLspEditorActive();
 		}
-		return true; // we're lazy here
+		return isLspEditorPreferredInWorkspace();
+	}
+
+	private static boolean isLspEditorPreferredInWorkspace() {
+		return Optional.ofNullable(PlatformUI.getWorkbench().getService(EditorConfiguration.class))
+				.map(configuration -> configuration.options(null).preferLspEditor()).orElse(false);
 	}
 
 	public static Map<Integer, URI> getFilesInLspBasedEditor() {
@@ -108,6 +118,13 @@ public class LspUtils {
 		return uris;
 	}
 
+	/**
+	 * Checks if the given editor input is opened in a LSP based editor or the LSP based editor shall be used for the given editor input.
+	 *
+	 * @param editorInput the editor input to check
+	 * @param contentType the content type of the editor input
+	 * @return {@code true} if the editor input is opened in a LSP based editor or the LSP based editor shall be used, {@code false} otherwise
+	 */
 	public static boolean isFileOpenedInLspEditor(IEditorInput editorInput, IContentType contentType) {
 		if (editorInput == null) {
 			return false;
@@ -127,11 +144,11 @@ public class LspUtils {
 				}
 			}
 			// the file has not been opened yet:
-			return isLspEditorActive();
+			return isLspEditorPreferredInWorkspace();
 		}
 		// check defaults:
 		var desc = PlatformUI.getWorkbench().getEditorRegistry().getDefaultEditor(editorInput.getName(), contentType);
-		return desc != null ? LspPlugin.LSP_C_EDITOR_ID.equals(desc.getId()) : false;
+		return isLspEditorPreferredInWorkspace() || (desc != null && LspPlugin.LSP_C_EDITOR_ID.equals(desc.getId()));
 	}
 
 	public static List<IEditorReference> getEditors() {
@@ -147,14 +164,12 @@ public class LspUtils {
 	}
 
 	private static boolean isLspEditorActive() {
-		var activeWorkbenchWindow = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
-		if (activeWorkbenchWindow != null && activeWorkbenchWindow.getActivePage() != null) {
-			var activeEditor = activeWorkbenchWindow.getActivePage().getActiveEditor();
-			if (activeEditor != null) {
-				return LspPlugin.LSP_C_EDITOR_ID.equals(activeEditor.getEditorSite().getId());
-			}
-		}
-		return true; // activeWorkbenchWindow or active page is null. We've been called probably from a non UI thread. This occurs when LSP4E searches for valid LS. It's fine to return true here.
+		return getActiveEditor().map(e -> LspPlugin.LSP_C_EDITOR_ID.equals(e.getEditorSite().getId())).orElse(false);
+	}
+
+	private static Optional<IEditorPart> getActiveEditor() {
+		return Optional.ofNullable(PlatformUI.getWorkbench().getActiveWorkbenchWindow()).map(w -> w.getActivePage())
+				.map(p -> p.getActiveEditor());
 	}
 
 	public static boolean checkForCContentType(IEditorInput editorInput) {

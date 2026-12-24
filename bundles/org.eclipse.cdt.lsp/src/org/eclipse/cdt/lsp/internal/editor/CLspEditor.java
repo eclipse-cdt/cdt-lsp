@@ -26,6 +26,7 @@ import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.source.ISourceViewer;
 import org.eclipse.jface.text.source.IVerticalRuler;
+import org.eclipse.lsp4e.ui.UI;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.ST;
 import org.eclipse.swt.custom.StyledText;
@@ -472,7 +473,9 @@ public class CLspEditor extends ExtensionBasedTextEditor {
 	@Override
 	protected ISourceViewer createSourceViewer(Composite parent, IVerticalRuler ruler, int styles) {
 		Composite editorComposite = createSwitchBackToTraditionalEditorBanner(parent);
-		return super.createSourceViewer(editorComposite, ruler, styles);
+		var viewer = super.createSourceViewer(editorComposite, ruler, styles);
+		UI.setEditorId(viewer, getSite().getId());
+		return viewer;
 	}
 
 	/**
