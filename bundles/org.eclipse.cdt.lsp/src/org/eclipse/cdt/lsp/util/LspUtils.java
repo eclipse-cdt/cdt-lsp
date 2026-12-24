@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.eclipse.cdt.lsp.editor.EditorConfiguration;
-import org.eclipse.cdt.lsp.internal.editor.CLspEditor;
 import org.eclipse.cdt.lsp.plugin.LspPlugin;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
@@ -86,8 +85,6 @@ public class LspUtils {
 					return LspPlugin.LSP_C_EDITOR_ID.equals(editor.getId()) && isLspEditorActive();
 				}
 			}
-			// the file has not been opened yet -> goto definition/declaration case or external file
-			return isHyperlinkInActiveLspEditor() || isLspEditorPreferredInWorkspace();
 		}
 		return isLspEditorPreferredInWorkspace();
 	}
@@ -147,7 +144,7 @@ public class LspUtils {
 				}
 			}
 			// the file has not been opened yet:
-			return isHyperlinkInActiveLspEditor() || isLspEditorPreferredInWorkspace();
+			return isLspEditorPreferredInWorkspace();
 		}
 		// check defaults:
 		var desc = PlatformUI.getWorkbench().getEditorRegistry().getDefaultEditor(editorInput.getName(), contentType);
@@ -168,11 +165,6 @@ public class LspUtils {
 
 	private static boolean isLspEditorActive() {
 		return getActiveEditor().map(e -> LspPlugin.LSP_C_EDITOR_ID.equals(e.getEditorSite().getId())).orElse(false);
-	}
-
-	private static boolean isHyperlinkInActiveLspEditor() {
-		return getActiveEditor().filter(CLspEditor.class::isInstance).map(CLspEditor.class::cast)
-				.map(e -> e.isHyperlinkActive(false)).orElse(false);
 	}
 
 	private static Optional<IEditorPart> getActiveEditor() {
